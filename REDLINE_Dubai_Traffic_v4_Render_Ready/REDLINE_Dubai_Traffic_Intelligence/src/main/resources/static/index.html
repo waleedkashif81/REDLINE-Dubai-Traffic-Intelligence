@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REDLINE | Dubai Traffic Intelligence</title>
+<link rel="icon" type="image/svg+xml" href="/redline-logo.svg">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <button class="edge-tab" id="sidebarToggle" aria-label="Pin navigation panel"><span class="edge-arrow">›</span><span class="edge-text">WORKSPACE</span></button>
+    <div class="brand"><img src="/redline-logo.svg" alt="REDLINE logo"><div><b>REDLINE</b><small>DUBAI TRAFFIC INTELLIGENCE</small></div></div>
+    <div class="side-label">WORKSPACE</div>
+    <nav class="nav-list">
+      <button class="nav-item active" data-page="overview"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></svg></span><span>Overview</span></button>
+      <button class="nav-item" data-page="incidents"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v5h5M10 12h6M10 16h6"/></svg></span><span>Incident records</span></button>
+      <button class="nav-item" data-page="analytics"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="m3 7 6-3 6 6 6-5"/></svg></span><span>Analytics</span></button>
+      <button class="nav-item" data-page="risk"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6z"/><path d="M12 8v5M12 16h.01"/></svg></span><span>Road risk</span></button>
+      <button class="nav-item" data-page="developers"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 5v1"/></svg></span><span>Project information</span></button>
+    </nav>
+    <div class="sidebar-source"><span class="status-dot"></span><div><b>CSV DATA ENGINE</b><small>Local file processing</small></div></div>
+    <div class="sidebar-bottom"><b>DEVELOPED BY</b><div>Waleed · Dakshin</div><div>Farhan · Yusha</div><small>DataVerse project · Dubai</small></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="top-title"><div class="eyebrow">REDLINE <span>/</span> URBAN MOBILITY INTELLIGENCE</div><h1 id="pageTitle">Overview</h1></div>
+      <div class="top-actions">
+        <span class="dataset-pill"><i></i><span id="datasetStatus">AWAITING OFFICIAL CSV</span></span>
+        <a class="top-link" href="https://data.dubai/en/l/469979" target="_blank" rel="noopener">Official dataset ↗</a>
+        <label class="action-btn import-btn" for="csvFile">↑ Import CSV</label><input id="csvFile" type="file" accept=".csv,text/csv" hidden>
+        <a class="action-btn secondary" href="/api/export">↓ Export</a>
+        <button class="action-btn primary" id="addIncident">＋ Add record</button>
+      </div>
+    </header>
+
+    <section class="page active" id="page-overview">
+      <div class="intro-row"><div><h2>Dubai road network overview</h2><p>Explore recorded incidents, compare road-level risk scores and inspect recurring hotspots.</p></div><div class="update-time" id="updateTime">LOCAL DATA VIEW</div></div>
+      <div class="metric-grid">
+        <article class="metric-card"><div class="metric-label">RECORDED INCIDENTS <span class="metric-icon">▤</span></div><strong id="totalMetric">0</strong><small>Rows in the imported CSV</small></article>
+        <article class="metric-card critical-card"><div class="metric-label">CRITICAL INCIDENTS <span class="metric-icon">!</span></div><strong id="criticalMetric">0</strong><small>High / serious values normalised to Critical</small></article>
+        <article class="metric-card"><div class="metric-label">ROADS IDENTIFIED <span class="metric-icon">⌁</span></div><strong id="roadsMetric">0</strong><small>Distinct road / location names</small></article>
+        <article class="metric-card"><div class="metric-label">HOTSPOTS DETECTED <span class="metric-icon">◎</span></div><strong id="hotspotsMetric">0</strong><small>Top-quartile road scores, minimum 3 records</small></article>
+      </div>
+
+      <div class="overview-grid">
+        <section class="map-card panel">
+          <div class="panel-heading map-heading"><div><div class="eyebrow">GEOSPATIAL VIEW · DUBAI</div><h3>Road risk map</h3><p>English road and highway labels · REDLINE incident overlays</p></div><div class="map-actions"><button class="map-layer active" data-layer="streets">Street map</button><button class="map-layer" data-layer="satellite">Satellite</button><button class="map-layer" data-layer="dark">Dark map</button></div></div>
+          <div id="riskMap" class="risk-map"><div class="map-loading">Map loading…</div></div>
+          <div class="map-footer"><div class="legend"><span><i class="legend-dot critical"></i> Higher score</span><span><i class="legend-dot medium"></i> Mid score</span><span><i class="legend-dot low"></i> Lower score</span></div><span id="mappedStatus">0 road markers mapped</span></div>
+        </section>
+        <aside class="right-rail">
+          <section class="panel rail-panel"><div class="panel-heading"><div><div class="eyebrow">AUTOMATED RANKING</div><h3>Highest-risk roads</h3><p>Sorted by REDLINE score</p></div><span class="mini-chip">TOP ROADS</span></div><div id="topRoads" class="road-rank-list"><p class="empty-state">Import a dataset to calculate road scores.</p></div><button class="text-link" data-goto="risk">View all risk insights →</button></section>
+          <section class="panel calculator-panel"><div class="eyebrow">CUSTOM RISK CALCULATOR</div><h3>Calculate a road score</h3><div class="formula">R = 3C + 2M + L</div><div class="calc-inputs"><label>Critical (C)<input id="calcC" type="number" min="0" step="1" value="0"></label><label>Medium (M)<input id="calcM" type="number" min="0" step="1" value="0"></label><label>Low (L)<input id="calcL" type="number" min="0" step="1" value="0"></label></div><div class="calc-result"><div><small>CALCULATED SCORE</small><strong id="calcResult">0</strong></div><span>Custom indicator<br>not an official rating</span></div><p class="calc-explain">Critical incidents carry 3 points, Medium 2 points and Low 1 point.</p></section>
+          <section class="panel source-panel"><div class="source-head"><span class="source-mark">D</span><div><b>Dubai Police · Data.Dubai</b><small>Official source to import</small></div></div><p>Download the traffic-incident CSV from the official portal, then import it here. The starter file is intentionally empty.</p><a href="https://data.dubai/en/l/469979" target="_blank" rel="noopener">Open official dataset ↗</a><div class="source-date" id="dateRange">No dataset loaded</div></section>
+        </aside>
+      </div>
+
+      <div class="bottom-grid">
+        <section class="panel chart-panel"><div class="panel-heading"><div><div class="eyebrow">SEVERITY PROFILE</div><h3>Incident severity mix</h3><p>All imported records, including unclassified rows</p></div></div><div class="chart-wrap"><canvas id="severityChart"></canvas></div></section>
+        <section class="panel chart-panel"><div class="panel-heading"><div><div class="eyebrow">TIME PATTERN</div><h3>Incidents by hour</h3><p>Recorded incident time, Dubai local time when supplied</p></div></div><div class="chart-wrap"><canvas id="hourChart"></canvas></div></section>
+        <section class="panel chart-panel"><div class="panel-heading"><div><div class="eyebrow">ROAD COMPARISON</div><h3>Top road risk scores</h3><p>R = 3C + 2M + L</p></div></div><div class="chart-wrap"><canvas id="roadChartSmall"></canvas></div></section>
+      </div>
+      <div class="fine-print">Risk scores are REDLINE's transparent prioritisation formula, not an official road-safety rating. Incident counts do not account for traffic volume or distance travelled. Map and imagery attribution is shown in the map control.</div>
+    </section>
+
+    <section class="page" id="page-incidents">
+      <div class="page-intro"><div><h2>Incident records</h2><p>Search, sort, inspect and manage imported incident records.</p></div><div class="record-count" id="recordCount">0 records</div></div>
+      <section class="panel table-panel"><div class="table-toolbar"><label class="search-field">⌕ <input id="searchInput" placeholder="Search road, incident type, severity…"></label><div class="table-controls"><label>Sort by <select id="sortSelect"><option value="latest">Most recent</option><option value="severity">Severity: Critical first</option><option value="earliest">Time: Earliest first</option><option value="type">Incident type: A–Z</option></select></label><label>Rows <select id="pageSize"><option>25</option><option selected>50</option><option>100</option><option>200</option></select></label></div></div>
+        <div class="table-wrap"><table><thead><tr><th>ROAD / LOCATION</th><th>INCIDENT TYPE</th><th>SEVERITY</th><th>DATE & TIME</th><th>COORDINATES</th><th>DESCRIPTION</th><th></th></tr></thead><tbody id="incidentRows"><tr><td colspan="7">No records loaded.</td></tr></tbody></table></div>
+        <div class="pagination"><span id="pageInfo">Page 1</span><div><button class="action-btn secondary" id="prevPage">← Previous</button><button class="action-btn secondary" id="nextPage">Next →</button></div></div>
+      </section>
+      <div class="fine-print">For large CSV files, REDLINE processes records from disk and returns a paginated table. The full file remains the source of truth.</div>
+    </section>
+
+    <section class="page" id="page-analytics">
+      <div class="page-intro"><div><h2>Analytics</h2><p>Explore severity, incident categories, timing and road-level risk from the imported dataset.</p></div><span class="mini-chip">FILTERED BY IMPORTED DATA</span></div>
+      <div class="analytics-grid">
+        <section class="panel chart-panel large-chart"><div class="panel-heading"><div><div class="eyebrow">01 / CLASSIFICATION</div><h3>Severity distribution</h3><p>Critical, Medium, Low and unclassified records</p></div></div><div class="chart-wrap"><canvas id="severityChartLarge"></canvas></div></section>
+        <section class="panel chart-panel large-chart"><div class="panel-heading"><div><div class="eyebrow">02 / INCIDENT CATEGORIES</div><h3>Incident type comparison</h3><p>Number of records per incident type</p></div></div><div class="chart-wrap"><canvas id="typeChart"></canvas></div></section>
+        <section class="panel chart-panel large-chart"><div class="panel-heading"><div><div class="eyebrow">03 / TEMPORAL ANALYSIS</div><h3>Incidents by hour of day</h3><p>Helps identify recurring time-of-day patterns</p></div></div><div class="chart-wrap"><canvas id="hourChartLarge"></canvas></div></section>
+        <section class="panel chart-panel large-chart"><div class="panel-heading"><div><div class="eyebrow">04 / ROAD RISK</div><h3>Highest road risk scores</h3><p>Formula-weighted severity score by road</p></div></div><div class="chart-wrap"><canvas id="roadChart"></canvas></div></section>
+        <section class="panel chart-panel large-chart"><div class="panel-heading"><div><div class="eyebrow">05 / MONTHLY TREND</div><h3>Incidents by month</h3><p>Recorded incidents grouped by calendar month</p></div></div><div class="chart-wrap"><canvas id="monthChartLarge"></canvas></div></section>
+      </div>
+      <div class="notice"><b>Data interpretation</b><span>The selected source describes Dubai Police traffic incidents in Dubai. These charts do not represent all seven UAE emirates, traffic volume, vehicle speeds or real-time congestion.</span></div>
+    </section>
+
+    <section class="page" id="page-risk">
+      <div class="page-intro"><div><h2>Road risk & hotspot analysis</h2><p>Road-level score rankings using the REDLINE severity formula.</p></div><span class="mini-chip">AUTOMATIC HOTSPOT DETECTION</span></div>
+      <div class="risk-summary-grid"><article class="metric-card"><div class="metric-label">HOTSPOT RULE</div><strong class="small-metric">TOP 25%</strong><small>Among roads with at least 3 records and a classified score</small></article><article class="metric-card"><div class="metric-label">SCORING FORMULA</div><strong class="formula-metric">3C + 2M + L</strong><small>Critical, Medium and Low severity weights</small></article><article class="metric-card"><div class="metric-label">MAP COVERAGE</div><strong id="mapCoverageMetric">0%</strong><small>Road groups with usable coordinates</small></article></div>
+      <section class="panel table-panel"><div class="panel-heading"><div><div class="eyebrow">ROAD RANKING</div><h3>Ranked risk indicators</h3><p>Higher scores indicate more weighted records in the imported period.</p></div></div><div class="table-wrap"><table><thead><tr><th>RANK</th><th>ROAD</th><th>ROAD ID</th><th>CRITICAL</th><th>MEDIUM</th><th>LOW</th><th>TOTAL</th><th>RISK SCORE</th><th>HOTSPOT</th></tr></thead><tbody id="riskRows"><tr><td colspan="9">No risk data available.</td></tr></tbody></table></div></section>
+      <div class="notice"><b>Method</b><span>Records are grouped by road name. REDLINE flags roads in the top quartile of the custom score when they have at least three records. This is a transparent descriptive heuristic, not DBSCAN, machine learning or a forecast. It is not adjusted for exposure, road length or traffic volume.</span></div>
+    </section>
+
+    <section class="page" id="page-developers">
+      <div class="page-intro"><div><h2>Project information</h2><p>Project credits, architecture, data source and calculation notes.</p></div></div>
+      <div class="team-grid">
+        <article class="team-card"><div class="team-avatar">W</div><h3>Waleed</h3><span>Developer</span></article>
+        <article class="team-card"><div class="team-avatar">D</div><h3>Dakshin</h3><span>Developer</span></article>
+        <article class="team-card"><div class="team-avatar">F</div><h3>Farhan</h3><span>Developer</span></article>
+        <article class="team-card"><div class="team-avatar">Y</div><h3>Yusha</h3><span>Developer</span></article>
+      </div>
+      <div class="content-two-col">
+        <section class="panel doc-panel"><div class="eyebrow">TECHNOLOGY STACK</div><h3>Application architecture</h3><ul><li><b>Java 17 + Spring Boot 3.4.1</b> — backend and REST API.</li><li><b>CSV storage</b> — imported records are normalised and stored locally.</li><li><b>HTML, CSS and JavaScript</b> — responsive web interface.</li><li><b>Leaflet + Esri World Street Map</b> — interactive road map and map tiles.</li><li><b>Chart.js</b> — interactive analytics charts.</li></ul></section>
+        <section class="panel doc-panel"><div class="eyebrow">DATA SOURCE</div><h3>Dubai Police traffic incidents</h3><p>Use the <a href="https://data.dubai/en/l/469979" target="_blank" rel="noopener">Data.Dubai dataset page</a> to obtain the official CSV export. Import the downloaded file using the top toolbar.</p><p>The importer recognises common source fields such as <code>Acc_Time</code>, <code>Acc_Name</code>, <code>Severity</code>, <code>Category</code>, <code>Street_Name</code>, <code>Route_Name</code>, <code>Latitude</code> and <code>Longitude</code>, and older <code>acci_*</code> field names.</p><p class="doc-warning">The included main CSV starts empty. A separate demo file is supplied only for testing and must not be described as official data.</p></section>
+        <section class="panel doc-panel"><div class="eyebrow">RISK MODEL</div><h3>Transparent scoring</h3><div class="formula large-formula">R = 3C + 2M + L</div><p>C = Critical records, M = Medium records, L = Low records. The score is calculated for each road group.</p><p>Source severities labelled High / Serious are normalised to Critical. Minor is normalised to Low. Unrecognised or absent severity values remain Unclassified and do not contribute to the score.</p></section>
+        <section class="panel doc-panel"><div class="eyebrow">LIMITATIONS & REPRODUCIBILITY</div><h3>What REDLINE does and does not claim</h3><ul><li>Analytics describe the imported snapshot only; update the CSV to refresh results.</li><li>Map requires an internet connection for OpenStreetMap tiles.</li><li>Records without valid coordinates appear in tables and charts but not on the map.</li><li>Hotspots are road-level descriptive rankings, not official risk ratings.</li><li>Counts are not normalised by traffic volume, road length or kilometres travelled.</li></ul></section>
+      </div>
+      <div class="fine-print">REDLINE is an independent student prototype and is not affiliated with or endorsed by Dubai Police, RTA or the Government of Dubai.</div>
+    </section>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="modalBackdrop"><div class="modal"><div class="modal-head"><div><div class="eyebrow">MANUAL RECORD</div><h2>Add traffic incident</h2></div><button class="close-btn" id="closeModal">×</button></div>
+<form id="incidentForm">
+  <label>Road / location<input name="location" placeholder="e.g. Sheikh Zayed Road" required maxlength="150"></label>
+  <div class="form-row"><label>Road identifier<input name="roadId" placeholder="Optional source road ID" maxlength="60"></label><label>Incident type<select name="type" required><option value="">Select type</option><option>Traffic accident</option><option>Breakdown / obstacle</option><option>Traffic congestion</option><option>Road works</option><option>Traffic violation</option><option>Other</option></select></label></div>
+  <div class="form-row"><label>Severity<select name="severity" required><option value="Unclassified">Unclassified</option><option>Low</option><option>Medium</option><option>Critical</option></select></label><label>Date and time<input name="occurredAt" type="datetime-local" required></label></div>
+  <div class="form-row"><label>Latitude<input name="latitude" type="number" step="any" placeholder="25.2048"></label><label>Longitude<input name="longitude" type="number" step="any" placeholder="55.2708"></label></div>
+  <label>Description<textarea name="description" rows="3" placeholder="Short incident description…" maxlength="1000"></textarea></label>
+  <div class="form-actions"><button type="button" class="action-btn secondary" id="cancelModal">Cancel</button><button type="submit" class="action-btn primary">Save record</button></div>
+</form></div></div>
+<div id="toast" class="toast"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="/app.js"></script>
+</body></html>
