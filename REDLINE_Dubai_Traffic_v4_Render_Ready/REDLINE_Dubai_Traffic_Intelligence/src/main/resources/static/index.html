@@ -46,6 +46,17 @@
         <article class="metric-card"><div class="metric-label">HOTSPOTS DETECTED <span class="metric-icon">◎</span></div><strong id="hotspotsMetric">0</strong><small>Top-quartile road scores, minimum 3 records</small></article>
       </div>
 
+      <section class="panel quality-panel">
+        <div class="panel-heading"><div><div class="eyebrow">DATA RELIABILITY</div><h3>Dataset quality checks</h3><p>Coverage indicators show which records can support map and risk analysis.</p></div><span class="mini-chip">TRANSPARENCY</span></div>
+        <div class="quality-grid">
+          <div><small>SEVERITY CLASSIFIED</small><strong id="qualitySeverity">0%</strong><span>Records usable in risk formula</span></div>
+          <div><small>COORDINATE COVERAGE</small><strong id="qualityCoordinates">0%</strong><span>Records eligible for map display</span></div>
+          <div><small>LOCATION COVERAGE</small><strong id="qualityLocations">0%</strong><span>Records with a road or area label</span></div>
+          <div><small>UNCLASSIFIED RECORDS</small><strong id="qualityUnclassified">0</strong><span>Excluded from severity-weighted score</span></div>
+        </div>
+        <p class="quality-note" id="qualityNote">Import a verified CSV to calculate data-quality coverage.</p>
+      </section>
+
       <div class="overview-grid">
         <section class="map-card panel">
           <div class="panel-heading map-heading"><div><div class="eyebrow">GEOSPATIAL VIEW · DUBAI</div><h3>Road risk map</h3><p>English road and highway labels · REDLINE incident overlays</p></div><div class="map-actions"><button class="map-layer active" data-layer="streets">Street map</button><button class="map-layer" data-layer="satellite">Satellite</button><button class="map-layer" data-layer="dark">Dark map</button></div></div>

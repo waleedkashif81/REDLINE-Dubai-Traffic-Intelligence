@@ -55,9 +55,11 @@ If port 8080 is already in use, stop the other REDLINE/Spring Boot process or ch
 3. **Road-level risk scoring** — `R = 3C + 2M + L`, where C is Critical, M is Medium and L is Low incidents.
 4. **Automatic hotspot detection** — aggregate incidents by road name; flag roads with at least three records that fall in the top quartile of the custom risk score among eligible roads.
 5. **Interactive analytics** — severity doughnut charts, incident-type comparisons, hourly and monthly trends, and top-road risk scores.
-6. **CSV workflow** — import, export, add and delete records. The imported file is normalised into `data/incidents.csv`.
-7. **Large-file handling** — CSV data is read as a stream for dashboard aggregation and the incident table is paginated server-side.
-8. **Team and methodology page** — developer credits, technology stack, data source, formula and limitations. Custom SVG navigation icons identify each workspace.
+6. **Data-quality indicators** — severity classification, coordinate coverage, location-label coverage and unclassified-record counts help users assess dataset completeness.
+7. **Optional admin protection** — when `REDLINE_ADMIN_KEY` is configured, CSV import, record creation and deletion require the shared key; read-only dashboard access remains public.
+8. **CSV workflow** — import, export, add and delete records. The imported file is normalised into `data/incidents.csv`.
+9. **Large-file handling** — CSV data is read as a stream for dashboard aggregation and the incident table is paginated server-side.
+10. **Team and methodology page** — developer credits, technology stack, data source, formula and limitations. Custom SVG navigation icons identify each workspace.
 
 ## Risk formula and interpretation
 
@@ -92,11 +94,12 @@ The importer also accepts common source field variants and does not require a `M
 
 ## REST API
 
-- `GET /api/dashboard` — severity/time/type summaries, top roads, hotspot list and map road aggregates.
+- `GET /api/dashboard` — severity/time/type summaries, top roads, hotspot list, map aggregates and data-quality coverage.
+- `GET /api/config` — indicates whether admin-key protection is enabled.
 - `GET /api/incidents?page=0&size=50&sort=latest&q=` — paginated record search. Sort options: `latest`, `severity`, `earliest`, `type`.
-- `POST /api/incidents` — add a record.
-- `DELETE /api/incidents/{id}` — delete a record.
-- `POST /api/import` — multipart CSV import (`file` field).
+- `POST /api/incidents` — add a record (requires `X-REDLINE-ADMIN-KEY` when configured).
+- `DELETE /api/incidents/{id}` — delete a record (requires `X-REDLINE-ADMIN-KEY` when configured).
+- `POST /api/import` — multipart CSV import (`file` field; requires `X-REDLINE-ADMIN-KEY` when configured).
 - `GET /api/export` — download the normalised CSV.
 
 ## Project limitations
@@ -119,3 +122,18 @@ The importer also accepts common source field variants and does not require a `M
 ---
 
 REDLINE is an independent student prototype and is not affiliated with or endorsed by Dubai Police, RTA or the Government of Dubai.
+
+
+## Public deployment security and persistent storage
+
+For a public Render deployment, set an environment variable named `REDLINE_ADMIN_KEY` to a long, unique secret. The application will then protect CSV import, record creation and deletion. Do not put the key in GitHub, source code, screenshots or this README. The browser asks for the key only when a protected action is attempted; the key is held in page memory and is not written to local storage.
+
+The CSV location is configurable through `REDLINE_CSV_PATH`. If the hosting plan supports a persistent disk, mount it at `/var/data` and set `REDLINE_CSV_PATH=/var/data/incidents.csv`. Without persistent storage, uploaded or edited CSV data may be lost when the hosting instance is replaced or restarted. The project remains CSV-based; a PostgreSQL migration is a separate future enhancement.
+
+## Data quality indicators
+
+The dashboard reports the percentage of records with a recognised severity, usable coordinates and a road/area label, plus the count of unclassified records. These checks make limitations visible and help users avoid interpreting incomplete records as complete coverage.
+
+## Improvements requiring additional verified data
+
+Traffic-volume normalisation, multi-emirate comparisons, live traffic feeds and machine-learning models are not enabled by default. They require compatible, reliable datasets or authorised APIs and evaluation against real observations. REDLINE does not fabricate these inputs.

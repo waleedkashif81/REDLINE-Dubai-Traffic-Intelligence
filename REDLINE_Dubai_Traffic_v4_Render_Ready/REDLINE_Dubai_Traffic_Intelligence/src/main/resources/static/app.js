@@ -2,11 +2,25 @@ const API = "/api";
 const $ = id => document.getElementById(id);
 let dashboardData = null, currentPage = 0, pageTotal = 0, map = null, markerLayer = null, streetTiles = null, darkTiles = null;
 let charts = {};
+let adminKey = null;
 const pageNames = {overview:"Overview",incidents:"Traffic incidents",analytics:"Analytics",risk:"Road risk",developers:"Project information"};
 const fmtDate = value => value ? new Date(value).toLocaleString() : "—";
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(message){const t=$("toast");t.textContent=message;t.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove("show"),3200)}
-async function request(url, options={}){const response=await fetch(API+url,options);if(!response.ok){let message="Request failed";try{const b=await response.json();message=b.message||b.error||message}catch{}throw new Error(message)}return response.status===204?null:response.json()}
+async function request(url, options={}){
+  const method=(options.method||"GET").toUpperCase();
+  const send=()=>{const headers=new Headers(options.headers||{});if(method!=="GET"&&adminKey)headers.set("X-REDLINE-ADMIN-KEY",adminKey);return fetch(API+url,{...options,headers})};
+  let response=await send();
+  if(response.status===401&&method!=="GET"){
+    const entered=window.prompt("This action is protected. Enter the REDLINE admin key:");
+    if(entered===null)throw new Error("Action cancelled.");
+    adminKey=entered;
+    response=await send();
+    if(response.status===401){adminKey=null;throw new Error("Incorrect admin key. No changes were made.");}
+  }
+  if(!response.ok){let message="Request failed";try{const b=await response.json();message=b.message||b.error||message}catch{}throw new Error(message)}
+  return response.status===204?null:response.json();
+}
 function showPage(page){Object.keys(pageNames).forEach(key=>$(`page-${key}`).classList.toggle("active",key===page));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));$("pageTitle").textContent=pageNames[page]||"REDLINE";$("sidebar").classList.remove("pinned");if(page==="incidents")loadIncidents();if(page==="analytics"||page==="risk")loadDashboard();if(page==="overview")setTimeout(()=>map?.invalidateSize(),100)}
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>{showPage(b.dataset.page);b.blur()}));
 document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.goto)));
@@ -64,7 +78,12 @@ function drawCharts(d){
 }
 function renderTopRoads(data){const rows=(data.topRoads||[]).slice(0,5);$("topRoads").innerHTML=rows.length?rows.map((r,i)=>`<div class="road-rank"><span class="rank-no">${String(i+1).padStart(2,"0")}</span><div class="road-name" title="${esc(r.roadName)}">${esc(r.roadName)}<small>${r.total} records · C ${r.critical} / M ${r.medium} / L ${r.low}</small></div><strong>${r.riskScore}</strong></div>`).join(""):'<p class="empty-state">No classified road records yet. Import the official CSV to calculate scores.</p>'}
 function renderRiskTable(data){const hotspots=new Set((data.hotspots||[]).map(x=>String(x.roadName).toLowerCase()));const rows=data.topRoads||[];$("riskRows").innerHTML=rows.length?rows.map((r,i)=>`<tr><td>${String(i+1).padStart(2,"0")}</td><td class="road-cell">${esc(r.roadName)}</td><td>${esc(r.roadId||"—")}</td><td>${r.critical}</td><td>${r.medium}</td><td>${r.low}</td><td>${r.total}</td><td><b class="risk-score">${r.riskScore}</b></td><td>${hotspots.has(String(r.roadName).toLowerCase())?'<span class="severity critical">HOTSPOT</span>':'<span class="severity unclassified">—</span>'}</td></tr>`).join(""):'<tr><td colspan="9">No road data to rank.</td></tr>';const ratio=data.roads?Math.round((data.mappedRoads/data.roads)*100):0;$("mapCoverageMetric").textContent=ratio+"%"}
-async function loadDashboard(){try{const d=await request("/dashboard");dashboardData=d;$("totalMetric").textContent=Number(d.total||0).toLocaleString();$("criticalMetric").textContent=Number(d.critical||0).toLocaleString();$("roadsMetric").textContent=Number(d.roads||0).toLocaleString();$("hotspotsMetric").textContent=Number((d.hotspots||[]).length).toLocaleString();$("dateRange").textContent=d.total?`${d.fromDate} to ${d.toDate} · ${Number(d.mappedIncidents||0).toLocaleString()} with coordinates`:"No dataset loaded";$("datasetStatus").textContent=d.total?`${Number(d.total).toLocaleString()} CSV RECORDS`:"AWAITING OFFICIAL CSV";$("updateTime").textContent=d.total?`${d.fromDate} — ${d.toDate}`:"NO DATASET LOADED";renderMap(d);renderTopRoads(d);renderRiskTable(d);drawCharts(d)}catch(e){toast(e.message)}}
+async function loadDashboard(){try{const d=await request("/dashboard");dashboardData=d;$("totalMetric").textContent=Number(d.total||0).toLocaleString();$("criticalMetric").textContent=Number(d.critical||0).toLocaleString();$("roadsMetric").textContent=Number(d.roads||0).toLocaleString();$("hotspotsMetric").textContent=Number((d.hotspots||[]).length).toLocaleString();$("dateRange").textContent=d.total?`${d.fromDate} to ${d.toDate} · ${Number(d.mappedIncidents||0).toLocaleString()} with coordinates`:"No dataset loaded";$("datasetStatus").textContent=d.total?`${Number(d.total).toLocaleString()} CSV RECORDS`:"AWAITING OFFICIAL CSV";$("updateTime").textContent=d.total?`${d.fromDate} — ${d.toDate}`:"NO DATASET LOADED";renderMap(d);renderTopRoads(d);renderRiskTable(d);drawCharts(d);
+    const q=d.dataQuality||{};$("qualitySeverity").textContent=`${q.severityCoveragePercent||0}%`;
+    $("qualityCoordinates").textContent=`${q.coordinateCoveragePercent||0}%`;
+    $("qualityLocations").textContent=`${q.locationCoveragePercent||0}%`;
+    $("qualityUnclassified").textContent=Number(q.unclassifiedRecords||0).toLocaleString();
+    $("qualityNote").textContent=d.total?"Coverage is calculated from the imported records; missing values are not invented.":"Import a verified CSV to calculate data-quality coverage.";}catch(e){toast(e.message)}}
 
 async function loadIncidents(){try{const q=encodeURIComponent($("searchInput").value||"");const sort=encodeURIComponent($("sortSelect").value);const size=Number($("pageSize").value);const data=await request(`/incidents?page=${currentPage}&size=${size}&sort=${sort}&q=${q}`);pageTotal=data.total;$("recordCount").textContent=`${Number(data.total).toLocaleString()} records`;$("pageInfo").textContent=`Page ${currentPage+1} · showing ${data.items.length} of ${Number(data.total).toLocaleString()}`;$("prevPage").disabled=currentPage<=0;$("nextPage").disabled=(currentPage+1)*size>=data.total;$("incidentRows").innerHTML=data.items.length?data.items.map(i=>`<tr><td class="road-cell">${esc(i.roadName||i.location)}</td><td>${esc(i.type)}</td><td><span class="severity ${String(i.severity||"unclassified").toLowerCase()}">${esc(i.severity)}</span></td><td>${fmtDate(i.occurredAt)}</td><td>${i.latitude!=null&&i.longitude!=null?`${Number(i.latitude).toFixed(4)}, ${Number(i.longitude).toFixed(4)}`:"—"}</td><td title="${esc(i.description)}">${esc((i.description||"—").slice(0,70))}</td><td><button class="delete-btn" data-delete="${i.id}">Delete</button></td></tr>`).join(""):'<tr><td colspan="7">No matching records found.</td></tr>';document.querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",async()=>{if(!confirm("Delete this record from the CSV file?"))return;try{await request(`/incidents/${b.dataset.delete}`,{method:"DELETE"});toast("Record deleted from CSV");await loadDashboard();await loadIncidents()}catch(e){toast(e.message)}}))}catch(e){toast(e.message)}}
 $("searchInput").addEventListener("input",()=>{currentPage=0;clearTimeout(loadIncidents.timer);loadIncidents.timer=setTimeout(loadIncidents,250)});

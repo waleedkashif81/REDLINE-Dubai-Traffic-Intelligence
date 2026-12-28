@@ -5,6 +5,10 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.RequestHeader;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -16,7 +20,24 @@ import java.util.stream.Collectors;
 @RequestMapping("/api")
 public class IncidentController {
     private final CsvIncidentStore store;
+    @Value("${redline.admin-key:}")
+    private String adminKey;
+
     public IncidentController(CsvIncidentStore store) { this.store = store; }
+
+    private void requireAdmin(String suppliedKey) {
+        if (adminKey == null || adminKey.isBlank()) return; // Local development mode.
+        byte[] expected = adminKey.getBytes(StandardCharsets.UTF_8);
+        byte[] supplied = (suppliedKey == null ? "" : suppliedKey).getBytes(StandardCharsets.UTF_8);
+        if (!MessageDigest.isEqual(expected, supplied)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Admin key required for data changes.");
+        }
+    }
+
+    @GetMapping("/config")
+    public Map<String, Object> config() {
+        return Map.of("adminProtectionEnabled", adminKey != null && !adminKey.isBlank());
+    }
 
     @GetMapping("/incidents")
     public CsvIncidentStore.PageResult incidents(@RequestParam(defaultValue = "0") int page,
@@ -27,7 +48,8 @@ public class IncidentController {
 
     @PostMapping("/incidents")
     @ResponseStatus(HttpStatus.CREATED)
-    public TrafficIncident create(@RequestBody TrafficIncident incident) {
+    public TrafficIncident create(@RequestBody TrafficIncident incident, @RequestHeader(value = "X-REDLINE-ADMIN-KEY", required = false) String adminHeader) {
+        requireAdmin(adminHeader);
         if (blank(incident.getLocation()) || blank(incident.getType()) || incident.getOccurredAt() == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Road/location, incident type and date/time are required.");
         if (blank(incident.getSeverity())) incident.setSeverity("Unclassified");
@@ -43,12 +65,14 @@ public class IncidentController {
 
     @DeleteMapping("/incidents/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable long id) {
+    public void delete(@PathVariable long id, @RequestHeader(value = "X-REDLINE-ADMIN-KEY", required = false) String adminHeader) {
+        requireAdmin(adminHeader);
         if (!store.delete(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident record not found.");
     }
 
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Map<String, Object> importCsv(@RequestParam("file") MultipartFile file) {
+    public Map<String, Object> importCsv(@RequestParam("file") MultipartFile file, @RequestHeader(value = "X-REDLINE-ADMIN-KEY", required = false) String adminHeader) {
+        requireAdmin(adminHeader);
         try {
             CsvIncidentStore.ImportResult result = store.importCsv(file);
             return Map.of("message", "CSV imported successfully", "count", result.count(), "mapped", result.mapped(),
@@ -75,13 +99,14 @@ public class IncidentController {
         long[] hours = new long[24];
         Map<String, Long> byMonth = new TreeMap<>();
         Map<String, RoadAccumulator> roads = new HashMap<>();
-        long[] total = {0}, mapped = {0};
+        long[] total = {0}, mapped = {0}, classified = {0}, labelled = {0};
         LocalDateTime[] dates = {null, null};
 
         store.forEachIncident(i -> {
             total[0]++;
             String severity = normalSeverity(i.getSeverity());
             bySeverity.put(severity, bySeverity.getOrDefault(severity, 0L) + 1);
+            if (!"Unclassified".equals(severity)) classified[0]++;
             byType.merge(blank(i.getType()) ? "Other" : i.getType(), 1L, Long::sum);
             if (i.getOccurredAt() != null) {
                 hours[i.getOccurredAt().getHour()]++;
@@ -97,6 +122,7 @@ public class IncidentController {
             // Do not merge unnamed source rows into one fictitious road or hotspot.
             // Such rows remain in totals/charts, but only named roads/areas are ranked.
             if (hasUsableLabel) {
+                labelled[0]++;
                 String roadKey = !blank(i.getRoadId()) ? "id:" + i.getRoadId().trim() : "name:" + roadLabel.toLowerCase(Locale.ROOT);
                 RoadAccumulator road = roads.computeIfAbsent(roadKey, k -> new RoadAccumulator(roadLabel));
                 road.add(i, severity);
@@ -122,6 +148,15 @@ public class IncidentController {
         for (int h=0; h<24; h++) hourly.add(Map.of("hour", String.format("%02d:00", h), "count", hours[h]));
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("total", total[0]); response.put("critical", bySeverity.get("Critical"));
+        Map<String, Object> quality = new LinkedHashMap<>();
+        quality.put("classifiedRecords", classified[0]);
+        quality.put("unclassifiedRecords", bySeverity.get("Unclassified"));
+        quality.put("recordsWithCoordinates", mapped[0]);
+        quality.put("recordsWithRoadOrArea", labelled[0]);
+        quality.put("severityCoveragePercent", total[0] == 0 ? 0 : Math.round(classified[0] * 100.0 / total[0]));
+        quality.put("coordinateCoveragePercent", total[0] == 0 ? 0 : Math.round(mapped[0] * 100.0 / total[0]));
+        quality.put("locationCoveragePercent", total[0] == 0 ? 0 : Math.round(labelled[0] * 100.0 / total[0]));
+        response.put("dataQuality", quality);
         response.put("medium", bySeverity.get("Medium")); response.put("low", bySeverity.get("Low"));
         response.put("unclassified", bySeverity.get("Unclassified")); response.put("mappedIncidents", mapped[0]);
         response.put("roads", roads.size()); response.put("mappedRoads", mapRoads.size());
